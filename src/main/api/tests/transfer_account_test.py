@@ -5,8 +5,8 @@ from src.main.api.models.deposit_account_request import DepositAccountRequest
 from src.main.api.models.transfer_account_request import TransferAccountRequest
 from sqlalchemy.orm import Session
 from src.main.api.classes.api_manager import ApiManager
-from src.main.api.helpers.db_assert import assert_account_balance_in_db, assert_transfer_transaction_in_db
-
+from src.main.api.db.crud.account_crud import AccountCrudDb as Account
+from src.main.api.db.crud.transaction_crud import TransactionCrudDb as Transaction
 class TestTransfer:
 
     @pytest.mark.parametrize(
@@ -24,22 +24,30 @@ class TestTransfer:
         balance_before_account1 = api_manager.user_steps.get_balance(create_user_request, account1.id)
         balance_before_account2 = api_manager.user_steps.get_balance(create_user_request, account2.id)
 
-
         transfer_account_request = TransferAccountRequest(fromAccountId=account1.id, toAccountId=account2.id, amount=amount)
         transfer_account_response = api_manager.user_steps.perform_transfer(create_user_request, transfer_account_request)
 
-        assert transfer_account_request.fromAccountId == transfer_account_response.fromAccountId
-        assert transfer_account_request.toAccountId == transfer_account_response.toAccountId
+        assert transfer_account_request.fromAccountId == transfer_account_response.fromAccountId, f"fromAccountId: ожидалось {transfer_account_request.fromAccountId}, фактически {transfer_account_response.fromAccountId}"
+        assert transfer_account_request.toAccountId == transfer_account_response.toAccountId, f"toAccountId: ожидалось {transfer_account_request.toAccountId}, фактически {transfer_account_response.toAccountId}"
 
         balance_after_account1 = api_manager.user_steps.get_balance(create_user_request, account1.id)
         balance_after_account2 = api_manager.user_steps.get_balance(create_user_request, account2.id)
 
-        assert balance_after_account1 == balance_before_account1 - amount
-        assert balance_after_account2 == balance_before_account2 + amount
+        assert balance_after_account1 == balance_before_account1 - amount, f"Баланс account1: ожидалось {balance_before_account1 - amount}, фактически {balance_after_account1}"
+        assert balance_after_account2 == balance_before_account2 + amount,  f"Баланс account2: ожидалось {balance_before_account2 + amount}, фактически {balance_after_account2}"
 
-        assert_account_balance_in_db(db_session, account1.id, balance_after_account1)
-        assert_account_balance_in_db(db_session, account2.id, balance_after_account2)
-        assert_transfer_transaction_in_db(db_session, account1.id, account2.id, amount)
+        account_from_db = Account.get_account_by_id(db_session, account1.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance ==  balance_after_account1, f"Баланс account1: ожидалось {balance_after_account1}, фактически {account_from_db.balance}"
+
+        account_from_db = Account.get_account_by_id(db_session, account2.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == balance_after_account2, f"Баланс account2: ожидалось {balance_after_account2}, фактически {account_from_db.balance}"
+
+        transaction_from_db = Transaction.get_last_by_type_and_from_account(db_session, "transfer", account1.id)
+        assert transaction_from_db is not None, 'Транзакция transfer не найдена в БД'
+        assert transaction_from_db.amount == amount, f"Значение amount: ожидалось {amount}, фактически {transaction_from_db.amount}"
+        assert transaction_from_db.to_account_id == account2.id, f"Значение to_account_id: ожидалось {account2.id}, фактически {transaction_from_db.to_account_id}"
 
     @pytest.mark.parametrize(
         "amount, expected_status_code, description",
@@ -53,18 +61,22 @@ class TestTransfer:
         account1 = api_manager.user_steps.create_account(create_user_request)
         account2 = api_manager.user_steps.create_account(create_user_request)
 
-
-        deposit_account1_request = DepositAccountRequest(accountId=account1.id, amount=9000)
-        api_manager.user_steps.perform_deposit(create_user_request,deposit_account1_request)
+        for _ in range(2):
+            deposit_account1_request = DepositAccountRequest(accountId=account1.id, amount=9000)
+            api_manager.user_steps.perform_deposit(create_user_request,deposit_account1_request)
 
         balance_before_account1 = api_manager.user_steps.get_balance(create_user_request, account1.id)
 
         transfer_account_request = TransferAccountRequest(fromAccountId=account1.id, toAccountId=account2.id,amount=amount)
         api_manager.user_steps.perform_transfer_invalid(create_user_request, transfer_account_request, expected_status_code)
 
-        assert_account_balance_in_db(db_session, account1.id, balance_before_account1)
-        assert_account_balance_in_db(db_session, account2.id, account2.balance)
+        account_from_db = Account.get_account_by_id(db_session, account1.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == balance_before_account1, f"Баланс account1: ожидалось {balance_before_account1}, фактически {account_from_db.balance}"
 
+        account_from_db = Account.get_account_by_id(db_session, account2.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == account2.balance, f"Баланс account2: ожидалось {account2.balance}, фактически {account_from_db.balance}"
 
     def test_transfer_to_nonexistent_account(self, api_manager:ApiManager, create_user_request:CreateUserRequest, db_session:Session):
         account1 = api_manager.user_steps.create_account(create_user_request)
@@ -79,16 +91,17 @@ class TestTransfer:
         transfer_account_request = TransferAccountRequest(fromAccountId=account1.id, toAccountId=999999, amount=8000.0)
         api_manager.user_steps.perform_transfer_invalid(create_user_request, transfer_account_request, 404)
 
-        assert_account_balance_in_db(db_session, account1.id, balance_before_account1)
+        account_from_db = Account.get_account_by_id(db_session, account1.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == balance_before_account1, f"Баланс account1: ожидалось {balance_before_account1}, фактически {account_from_db.balance}"
+
 
     def test_transfer_forbidden_for_admin(self, api_manager:ApiManager, create_user_request:CreateUserRequest, db_session:Session):  # 403
         account1 = api_manager.user_steps.create_account(create_user_request)
         account2 = api_manager.user_steps.create_account(create_user_request)
 
         deposit_account1_request = DepositAccountRequest(accountId=account1.id, amount=9000)
-        api_manager.user_steps.perform_deposit(create_user_request,
-
-                                                                      deposit_account1_request)
+        api_manager.user_steps.perform_deposit(create_user_request, deposit_account1_request)
         balance_before_account1 = api_manager.user_steps.get_balance(create_user_request, account1.id)
 
         admin = CreateUserRequest(username="admin", password="123456", role="ROLE_ADMIN")
@@ -96,19 +109,30 @@ class TestTransfer:
         transfer_account_request = TransferAccountRequest(fromAccountId=account1.id, toAccountId=account2.id, amount=500.0)
         api_manager.user_steps.perform_transfer_invalid(admin,transfer_account_request, 403,)
 
-        assert_account_balance_in_db(db_session, account1.id, balance_before_account1)
-        assert_account_balance_in_db(db_session, account2.id, account2.balance)
+        account_from_db = Account.get_account_by_id(db_session, account1.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == balance_before_account1, f"Баланс account1: ожидалось {balance_before_account1}, фактически {account_from_db.balance}"
+        account_from_db = Account.get_account_by_id(db_session, account2.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == account2.balance, f"Баланс account2: ожидалось {account2.balance}, фактически {account_from_db.balance}"
+
 
     def test_transfer_unauthorized(self, api_manager: ApiManager, create_user_request: CreateUserRequest, db_session: Session):
         account1 = api_manager.user_steps.create_account(create_user_request)
         account2 = api_manager.user_steps.create_account(create_user_request)
 
-
         transfer_account_request = TransferAccountRequest(fromAccountId=account1.id, toAccountId=account2.id, amount=1000.0)
         api_manager.user_steps.perform_transfer_unauthorized(transfer_account_request, 401)
 
-        assert_account_balance_in_db(db_session, account1.id, account1.balance)
-        assert_account_balance_in_db(db_session, account2.id, account2.balance)
+        account_from_db = Account.get_account_by_id(db_session, account1.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == account1.balance, f"Баланс account1: ожидалось {account1.balance}, фактически {account_from_db.balance}"
+
+
+        account_from_db = Account.get_account_by_id(db_session, account2.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == account2.balance, f"Баланс account2: ожидалось {account2.balance}, фактически {account_from_db.balance}"
+
 
     def test_transfer_to_another_user(self, api_manager: ApiManager, create_user_request: CreateUserRequest, create_another_user_request: CreateUserRequest, db_session: Session):
         amount = 1000.0
@@ -134,6 +158,18 @@ class TestTransfer:
         assert balance_after_account1 == balance_before_account1 - amount
         assert balance_after_account2 == balance_before_account2 + amount
 
-        assert_account_balance_in_db(db_session, account1.id, balance_after_account1)
-        assert_account_balance_in_db(db_session, account2.id, balance_after_account2)
-        assert_transfer_transaction_in_db(db_session, account1.id, account2.id, amount)
+        account_from_db = Account.get_account_by_id(db_session, account1.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == balance_after_account1, f"Баланс account1: ожидалось {balance_after_account1}, фактически {account_from_db.balance}"
+
+
+        account_from_db = Account.get_account_by_id(db_session, account2.id)
+        assert account_from_db is not None, 'Счет не найден в БД'
+        assert account_from_db.balance == balance_after_account2, f"Баланс account2: ожидалось {balance_after_account2}, фактически {account_from_db.balance}"
+
+
+        transaction_from_db = Transaction.get_last_by_type_and_from_account(db_session, "transfer", account1.id)
+        assert transaction_from_db is not None, 'Транзакция transfer не найдена в БД'
+        assert transaction_from_db.amount == amount, f"Значение amount: ожидалось {amount}, фактически {transaction_from_db.amount}"
+        assert transaction_from_db.to_account_id ==  account2.id, f"Значение to_account_id: ожидалось {account2.id}, фактически {transaction_from_db.to_account_id}"
+

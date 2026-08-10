@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from src.main.api.classes.api_manager import ApiManager
 from src.main.api.models.create_user_request import CreateUserRequest
 from src.main.api.generators.model_generator import RandomModelGenerator
-from src.main.api.helpers.db_assert import assert_user_in_db, assert_user_not_in_db
+from src.main.api.db.crud.user_crud import UserCrudDb as User
 
 @pytest.mark.api
 class TestCreateUser:
@@ -19,7 +19,10 @@ class TestCreateUser:
         assert create_user_request.username == response.username
         assert create_user_request.role == response.role
 
-        assert_user_in_db(db_session, create_user_request.username)
+        user_from_db = User.get_user_by_username(db_session, create_user_request.username)
+        assert user_from_db is not None, 'Пользователь не найден в БД'
+        assert user_from_db.username == create_user_request.username, 'Созданного пользователя нет в БД'
+
 
     @pytest.mark.parametrize(
         "username, password",
@@ -39,4 +42,5 @@ class TestCreateUser:
         create_user_request = CreateUserRequest(username=username, password=password, role="ROLE_USER")
         api_manager.admin_steps.create_invalid_user(create_user_request)
 
-        assert_user_not_in_db(db_session, create_user_request.username)
+        user_from_db = User.get_user_by_username(db_session, username)
+        assert user_from_db is  None, 'Пользователь создан, ошибка'
