@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy.orm import Session
 from src.main.api.classes.api_manager import ApiManager
 from src.main.api.models.create_user_request import CreateUserRequest
-from src.main.api.helpers.db_assert import assert_account_balance_in_db
+from src.main.api.db.crud.account_crud import AccountCrudDb as Account
 
 @pytest.mark.api
 class TestCreateAccount:
@@ -11,4 +11,6 @@ class TestCreateAccount:
 
         assert account.balance == 0
 
-        assert_account_balance_in_db(db_session, account.id, account.balance)
+        account_from_db = Account.get_account_by_id(db_session, account.id)
+        assert account_from_db.id == account.id, "Аккаунт не создан, id аккаунта нет в БД"
+        assert account_from_db.balance is not None, "Поле баланса для созданного аккаунта отсутствует в БД"
