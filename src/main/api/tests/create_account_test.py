@@ -12,5 +12,5 @@ class TestCreateAccount:
         assert account.balance == 0
 
         account_from_db = Account.get_account_by_id(db_session, account.id)
-        assert account_from_db.id == account.id, "Аккаунт не создан, id аккаунта нет в БД"
-        assert account_from_db.balance is not None, "Поле баланса для созданного аккаунта отсутствует в БД"
+        assert account_from_db.id == account.id, f"Значение account_id: ожидание {account.id}, фактически {account_from_db.id}"
+        assert account_from_db.balance is not None, f"Поле баланса: ожидание is not None, фактически {account_from_db.balance}"

@@ -16,12 +16,12 @@ class TestCreateUser:
 
         response = api_manager.admin_steps.create_user(create_user_request = create_user_request)
 
-        assert create_user_request.username == response.username
-        assert create_user_request.role == response.role
+        assert create_user_request.username == response.username, f"Значение username: ожидалось {create_user_request.username}, факт {response.username}"
+        assert create_user_request.role == response.role, f"Значение role: ожидалось {create_user_request.role}, факт {response.role}"
 
         user_from_db = User.get_user_by_username(db_session, create_user_request.username)
-        assert user_from_db is not None, 'Пользователь не найден в БД'
-        assert user_from_db.username == create_user_request.username, 'Созданного пользователя нет в БД'
+        assert user_from_db is not None, f"Значение username: ожидалось is not None, факт {user_from_db}"
+        assert user_from_db.username == create_user_request.username,  f"Значение username: ожидалось {create_user_request.username}, факт {user_from_db.username}"
 
 
     @pytest.mark.parametrize(
@@ -43,4 +43,4 @@ class TestCreateUser:
         api_manager.admin_steps.create_invalid_user(create_user_request)
 
         user_from_db = User.get_user_by_username(db_session, username)
-        assert user_from_db is  None, 'Пользователь создан, ошибка'
+        assert user_from_db is  None, f"Значение username: ожидалось is not None, факт {user_from_db}"

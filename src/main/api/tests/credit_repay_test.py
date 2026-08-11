@@ -12,23 +12,21 @@ from src.main.api.db.crud.transaction_crud import TransactionCrudDb as Transacti
 class TestRepayCredit:
 
     def test_repay_credit(self, api_manager: ApiManager, create_credit_user_request: CreateUserRequest, create_credit: CreditTakeResponse, db_session: Session):
-        amount = 10000.0
-
         balance_before = api_manager.user_steps.get_balance(create_credit_user_request, create_credit.id)
 
         credit_repay_request = CreditRepayRequest(creditId=create_credit.creditId, accountId=create_credit.id, amount=create_credit.amount)
         api_manager.user_steps.credit_repay(create_credit_user_request, credit_repay_request)
 
         balance_after = api_manager.user_steps.get_balance(create_credit_user_request, create_credit.id)
-        assert balance_after == balance_before - amount
+        assert balance_after == balance_before - create_credit.amount, f"Баланс account: ожидалось {balance_before - create_credit.amount}, фактически {balance_after}"
 
         credit_from_db = Credit.get_credit_by_id(db_session, create_credit.creditId)
-        assert credit_from_db is not None, 'Кредит не найден в БД'
-        assert credit_from_db.balance == 0, 'Баланс должен быть равен балансу в БД'
+        assert credit_from_db is not None, f"Кредит должен быть найден в БД: ожидалось is not None, фактически {credit_from_db}"
+        assert credit_from_db.balance == 0, f"Значение balance: ожидалось 0, фактически {credit_from_db.balance}"
 
         transaction_from_db = Transaction.get_last_by_credit_id(db_session,  create_credit.creditId, "credit_repayment")
-        assert transaction_from_db is not None, 'Транзакция credit_repayment не найдена в БД'
-        assert transaction_from_db.amount == amount, 'Значение amount не соответствует значению в БД'
+        assert transaction_from_db is not None, f"Транзакция credit_repayment: ожидалось is not None, фактически {transaction_from_db}"
+        assert transaction_from_db.amount == create_credit.amount, f"Значение amount: ожидалось {create_credit.amount}, фактически {transaction_from_db.amount}"
 
     @pytest.mark.parametrize(
         "credit_id, repay_amount, expected_status_code,  description",
@@ -47,8 +45,8 @@ class TestRepayCredit:
         api_manager.user_steps.credit_repay_invalid(create_credit_user_request, credit_repay_request, expected_status_code)
 
         credit_from_db = Credit.get_credit_by_id(db_session, create_credit.creditId)
-        assert credit_from_db is not None, 'Кредит не найден в БД'
-        assert credit_from_db.balance == - create_credit.balance, 'Баланс должен быть равен балансу в БД'
+        assert credit_from_db is not None,  f"Кредит должен быть найден в БД: ожидалось is not None, фактически {credit_from_db}"
+        assert credit_from_db.balance == - create_credit.balance, f"Значение balance: ожидалось {- create_credit.balance}, фактически {credit_from_db.balance}"
 
     def test_repay_credit_forbidden_for_other_user(self, api_manager: ApiManager, create_credit: CreditTakeResponse, create_credit_user_request: CreateUserRequest, create_user_request: CreateUserRequest, db_session: Session):
 
@@ -57,8 +55,9 @@ class TestRepayCredit:
         api_manager.user_steps.credit_repay_invalid(create_user_request, credit_repay_request, 403)
 
         credit_from_db = Credit.get_credit_by_id(db_session, create_credit.creditId)
-        assert credit_from_db is not None, 'Кредит не найден в БД'
-        assert credit_from_db.balance == - create_credit.balance, 'Баланс должен быть равен балансу в БД'
+        assert credit_from_db is not None, f"Кредит должен быть найден в БД: ожидалось is not None, фактически {credit_from_db}"
+        assert credit_from_db.balance == - create_credit.balance, f"Значение balance: ожидалось {- create_credit.balance}, фактически {credit_from_db.balance}"
+
 
     def test_repay_credit_twice(self, api_manager: ApiManager, create_credit: CreditTakeResponse, create_credit_user_request: CreateUserRequest, db_session: Session):
 
@@ -66,13 +65,12 @@ class TestRepayCredit:
         api_manager.user_steps.credit_repay(create_credit_user_request, credit_repay_request1)
 
         credit_from_db = Credit.get_credit_by_id(db_session, create_credit.creditId)
-        assert credit_from_db is not None, 'Кредит не найден в БД'
-        assert credit_from_db.balance == 0, 'Баланс должен быть равен балансу в БД'
+        assert credit_from_db is not None, f"Кредит должен быть найден в БД: ожидалось is not None, фактически {credit_from_db}"
+        assert credit_from_db.balance == 0, f"Значение balance: ожидалось 0, фактически {credit_from_db.balance}"
 
         credit_repay_request2 = CreditRepayRequest(creditId=create_credit.creditId, accountId=create_credit.id, amount=create_credit.amount)
         api_manager.user_steps.credit_repay_invalid(create_credit_user_request, credit_repay_request2, 422 )
 
         credit_from_db = Credit.get_credit_by_id(db_session, create_credit.creditId)
-        assert credit_from_db is not None, 'Кредит не найден в БД'
-        assert credit_from_db.balance == 0, 'Баланс должен быть равен балансу в БД'
-
+        assert credit_from_db is not None, f"Кредит должен быть найден в БД: ожидалось is not None, фактически {credit_from_db}"
+        assert credit_from_db.balance == 0, f"Значение balance: ожидалось 0, фактически {credit_from_db.balance}"
