@@ -9,7 +9,8 @@ from src.main.api.models.transactions_request import TransactionsRequest
 from src.main.api.models.deposit_account_request import DepositAccountRequest
 from src.main.api.foundation.requesters.crud_requester import CrudRequester
 from src.main.api.models.transfer_account_request import TransferAccountRequest
-
+from src.main.api.models.credit_take_request  import CreditTakeRequest
+from src.main.api.models.credit_repay_request import CreditRepayRequest
 
 
 class UserSteps(BaseSteps):
