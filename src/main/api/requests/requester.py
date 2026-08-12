@@ -1,0 +1,15 @@
+from abc import ABC, abstractmethod
+from typing import Dict, Callable
+from src.main.api.models.base_model import BaseModel
+
+class Requester(ABC):
+    def __init__(self, request_spec: Dict[str, str], response_spec: Callable):
+        self.headers = request_spec
+        self.base_url = request_spec["base_url"]
+        self.response_spec = response_spec
+
+
+    # раньше был post но надо делать и get поэтому переименовали более абстрактно
+    @abstractmethod
+    def send(self, model:BaseModel):
+        pass
