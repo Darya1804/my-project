@@ -1,0 +1,7 @@
+pytest
+requests
+pydantic
+SQLAlchemy
+psycopg2-binary
+allure-pytest
+rstr
